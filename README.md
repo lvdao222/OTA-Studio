@@ -1,5 +1,11 @@
 # OTA Studio
 
+[![Build](https://github.com/lvdao222/OTA-Studio/actions/workflows/build.yml/badge.svg)](https://github.com/lvdao222/OTA-Studio/actions/workflows/build.yml)
+[![License](https://img.shields.io/github/license/lvdao222/OTA-Studio)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/lvdao222/OTA-Studio)](https://github.com/lvdao222/OTA-Studio/releases/latest)
+
+[下载最新版](https://github.com/lvdao222/OTA-Studio/releases/latest) · [问题反馈](https://github.com/lvdao222/OTA-Studio/issues) · [源代码](https://github.com/lvdao222/OTA-Studio)
+
 面向 Windows 的 OPPO / 一加 / realme 全量 OTA 图形化工作台。当前正式实现使用 **C# WPF + .NET Framework 4.8**，由单文件原生启动器和内嵌 WPF 主程序组成。界面采用 Miuix 视觉语言。
 
 ![OTA Studio 界面](docs/ota-studio-dark.png)
