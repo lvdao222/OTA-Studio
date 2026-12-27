@@ -88,7 +88,9 @@ namespace OtaStudio.Services
             {
                 client.DefaultRequestHeaders.Accept.Clear();
                 using (var response = await client.GetAsync(
-                    AppInfo.ReleasesUrl + "/latest", HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+                    AppInfo.ReleasesUrl + "/latest?ota="
+                    + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                    HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
                 {
                     if (!response.IsSuccessStatusCode)
                     {
