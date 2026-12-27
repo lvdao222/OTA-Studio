@@ -36,7 +36,8 @@ namespace OtaStudio.Services
                         log = "lvdao-tool 运行超时"; return false;
                     }
                     var combined = (stdout.Result + "\n" + stderr.Result).Trim();
-                    var lines = combined.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries).Reverse().Take(50).Reverse();
+                    var allLines = combined.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+                    var lines = allLines.Skip(Math.Max(0, allLines.Length - 50));
                     var seconds = (DateTime.UtcNow - started).TotalSeconds;
                     if (process.ExitCode != 0) { log = "工具退出码 " + process.ExitCode + "（" + seconds.ToString("F1") + " 秒）\n" + string.Join("\n", lines); return false; }
                     log = "解包完成（" + seconds.ToString("F1") + " 秒）\n" + string.Join("\n", lines); return true;
