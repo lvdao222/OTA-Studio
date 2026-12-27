@@ -6,7 +6,7 @@
 
 [下载最新版](https://github.com/lvdao222/OTA-Studio/releases/latest) · [问题反馈](https://github.com/lvdao222/OTA-Studio/issues) · [源代码](https://github.com/lvdao222/OTA-Studio)
 
-国内下载镜像：[蓝奏云](https://wwbpp.lanzn.com/iUzdw4kxiimb)（密码：`lvdao`）
+国内下载镜像：[蓝奏云文件夹](https://wwbpp.lanzn.com/b00oejkgid)（密码：`lvdao`）
 
 面向 Windows 的 OPPO / 一加 / realme 全量 OTA 图形化工作台。当前正式实现使用 **C# WPF + .NET Framework 4.8**，由单文件原生启动器和内嵌 WPF 主程序组成。界面采用 Miuix 视觉语言。
 
