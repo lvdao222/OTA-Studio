@@ -1,0 +1,68 @@
+<Window x:Class="OtaStudio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="OTA Studio · 全量包工作台" Width="1260" Height="820" MinWidth="1060" MinHeight="700"
+        Icon="pack://application:,,,/Resources/app_icon.ico" Background="{DynamicResource BgBrush}"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="224"/>
+      <ColumnDefinition/>
+    </Grid.ColumnDefinitions>
+
+    <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+      <Grid Margin="18,24,18,20">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="24"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="8"/>
+          <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Orientation="Horizontal">
+          <Image Source="pack://application:,,,/Resources/app_icon.png" Width="42" Height="42" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="OTA Studio" FontSize="18" FontWeight="Bold"/>
+            <TextBlock Text="全量包工作台" Style="{StaticResource TinyText}" Margin="0,2,0,0"/>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Row="2">
+          <RadioButton x:Name="QueryNav" Style="{StaticResource NavButton}" GroupName="Nav" Content="⌕   OTA 查询" IsChecked="True" Checked="QueryNav_Checked"/>
+          <RadioButton x:Name="TasksNav" Style="{StaticResource NavButton}" GroupName="Nav" Content="⇩   下载队列" Checked="TasksNav_Checked"/>
+          <RadioButton x:Name="SettingsNav" Style="{StaticResource NavButton}" GroupName="Nav" Content="⚙   设置" Checked="SettingsNav_Checked"/>
+        </StackPanel>
+
+        <Border Grid.Row="4" Style="{StaticResource SoftCard}" Padding="14,12">
+          <StackPanel>
+            <TextBlock Text="NDM 连接" Style="{StaticResource TinyText}"/>
+            <TextBlock x:Name="NdmStatusText" Margin="0,3,0,0" FontSize="13" FontWeight="SemiBold"/>
+          </StackPanel>
+        </Border>
+        <TextBlock Grid.Row="6" Text="版本 0.3.0  ·  .NET Framework 4.8" Style="{StaticResource TinyText}"/>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Column="1">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="58"/>
+        <RowDefinition Height="*"/>
+      </Grid.RowDefinitions>
+      <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+        <Grid Margin="30,0,26,0">
+          <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
+              <TextBlock x:Name="SourceDateText" HorizontalAlignment="Right" FontSize="12" FontWeight="SemiBold"/>
+              <TextBlock x:Name="SourceStatusText" HorizontalAlignment="Right" Text="机型库与 ARB 数据" Style="{StaticResource TinyText}" Margin="0,2,0,0"/>
+            </StackPanel>
+            <Button x:Name="SourceRefreshButton" Content="刷新" Style="{StaticResource BaseButton}"
+                    Padding="15,7" Click="SourceRefresh_Click"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+      <ContentControl x:Name="ContentHost" Grid.Row="1" Focusable="False"/>
+    </Grid>
+  </Grid>
+</Window>

@@ -1,0 +1,56 @@
+[
+  {
+    "model": "LE2110",
+    "region": "CN",
+    "device": "一加 9",
+    "versions": [
+      "LE2110_14.0.0.1901(CN01)",
+      "LE2110_14.0.0.730(CN01)",
+      "LE2110_14.0.0.720(CN01)",
+      "LE2110_14.0.0.710(CN01)",
+      "LE2110_14.0.0.700(CN01)",
+      "LE2110_14.0.0.500(CN01)",
+      "LE2110_13.1.0.192(CN01)",
+      "LE2110_13.1.0.191(CN01)"
+    ]
+  },
+  {
+    "model": "LE2111",
+    "region": "IN",
+    "device": "一加 9 印度版",
+    "versions": []
+  },
+  {
+    "model": "LE2113",
+    "region": "EU",
+    "device": "一加 9 欧版",
+    "versions": []
+  },
+  {
+    "model": "LE2115",
+    "region": "GLO",
+    "device": "一加 9 国际版",
+    "versions": [
+      "LE2115_14.0.0.1902(EX01)",
+      "LE2115_13.1.0.593(EX01)"
+    ]
+  },
+  {
+    "model": "LE2115",
+    "region": "NA",
+    "device": "一加 9 北美版",
+    "versions": []
+  },
+  {
+    "model": "LE2117",
+    "region": "NA",
+    "device": "一加 9 T-Mobile",
+    "versions": []
+  },
+  {
+    "model": "LE2119",
+    "region": "NA",
+    "device": "一加 9 Verizon",
+    "versions": []
+  }
+]
