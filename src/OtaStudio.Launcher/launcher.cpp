@@ -150,7 +150,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 
     std::wstring local = KnownFolder(FOLDERID_LocalAppData);
     if (local.empty()) local = L".";
-    const std::wstring destination = local + L"\\OTA Studio\\runtime\\0.3.0-" + PayloadFingerprint() + L"\\OTAStudio.exe";
+    const std::wstring destination = local + L"\\OTA Studio\\runtime\\0.3.1-" + PayloadFingerprint() + L"\\OTAStudio.exe";
     if (!WritePayload(destination))
     {
         MessageBoxW(nullptr, L"无法释放 OTA Studio 主程序，请检查本地临时目录权限。",

@@ -138,6 +138,10 @@ namespace OtaStudio
             var ndm = new NdmDatabase(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NeatDM", "NeatDB.db"));
             output.AppendLine("ndm_database=" + ndm.Available);
             if (ndm.Available) output.AppendLine("ndm_max_id=" + ndm.MaxId());
+            var update = new AppUpdateService().CheckAsync().GetAwaiter().GetResult();
+            output.AppendLine("app_version=" + AppInfo.Version + " latest_release="
+                + (string.IsNullOrEmpty(update.LatestVersion) ? "unavailable" : update.LatestVersion)
+                + (string.IsNullOrEmpty(update.Error) ? "" : " error=" + update.Error));
             output.AppendLine("PASS");
             return output.ToString();
         }

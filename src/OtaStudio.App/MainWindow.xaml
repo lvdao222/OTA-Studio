@@ -41,7 +41,7 @@
             <TextBlock x:Name="NdmStatusText" Margin="0,3,0,0" FontSize="13" FontWeight="SemiBold"/>
           </StackPanel>
         </Border>
-        <TextBlock Grid.Row="6" Text="版本 0.3.0  ·  .NET Framework 4.8" Style="{StaticResource TinyText}"/>
+        <TextBlock x:Name="VersionText" Grid.Row="6" Style="{StaticResource TinyText}"/>
       </Grid>
     </Border>
 

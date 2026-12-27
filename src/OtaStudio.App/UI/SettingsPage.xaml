@@ -82,6 +82,31 @@
         </StackPanel>
       </Border>
 
+      <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+        <StackPanel>
+          <Grid>
+            <TextBlock Text="关于此项目" Style="{StaticResource SectionTitle}"/>
+            <Border HorizontalAlignment="Right" CornerRadius="10" Padding="10,5" Background="{DynamicResource Surface3Brush}">
+              <TextBlock x:Name="AboutVersionText" FontSize="12" FontWeight="Bold"/>
+            </Border>
+          </Grid>
+          <TextBlock Style="{StaticResource MutedText}" Margin="0,11,0,0" TextWrapping="Wrap"
+                     Text="OTA Studio 是开源的 Windows OTA 查询与下载工作台，支持 OPPO、一加与 realme 的官方版本索引、ARB 防回滚检测、Neat Download Manager 下载队列以及 lvdao-tool 解包。"/>
+          <WrapPanel Margin="0,15,0,0">
+            <Button Content="打开 GitHub 仓库" Style="{StaticResource BaseButton}" Margin="0,0,9,8" Click="OpenGitHub_Click"/>
+            <Button Content="打开蓝奏云文件夹" Style="{StaticResource BaseButton}" Margin="0,0,9,8" Click="OpenLanzou_Click"/>
+            <Button x:Name="GetLatestVersionButton" Content="获取新版本" Style="{StaticResource PrimaryButton}"
+                    Margin="0,0,0,8" Click="GetLatestVersion_Click"/>
+          </WrapPanel>
+          <TextBlock Style="{StaticResource TinyText}" Margin="0,2,0,0">
+            <Run Text="蓝奏云文件夹密码："/>
+            <Run Text="lvdao" FontWeight="Bold"/>
+          </TextBlock>
+          <TextBlock x:Name="UpdateStatusText" Style="{StaticResource MutedText}" Margin="0,9,0,0"
+                     Text="点击“获取新版本”检查 GitHub 最新 Release。"/>
+        </StackPanel>
+      </Border>
+
       <Border Style="{StaticResource Card}" Margin="0,0,0,18">
         <StackPanel>
           <TextBlock Text="开源与数据许可" Style="{StaticResource SectionTitle}"/>

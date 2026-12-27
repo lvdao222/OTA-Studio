@@ -34,6 +34,7 @@ namespace OtaStudio
             settingsPage.SettingsSaved += SettingsPage_SettingsSaved;
             tasks.TasksChanged += () => Dispatcher.Invoke(tasksPage.Refresh);
             ContentHost.Content = queryPage;
+            VersionText.Text = "版本 " + AppInfo.Version + "  ·  .NET Framework 4.8";
             RefreshNdmBadge();
             RefreshSourceDate();
             sources.StatusChanged += status => Dispatcher.BeginInvoke(

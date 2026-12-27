@@ -12,6 +12,7 @@ namespace OtaStudio.UI
     public partial class SettingsPage : UserControl
     {
         private readonly AppConfig config;
+        private readonly AppUpdateService updateService = new AppUpdateService();
         public event Action<string> ThemeRequested;
         public event Action SettingsSaved;
 
@@ -34,6 +35,7 @@ namespace OtaStudio.UI
             }
             if (ThemeCombo.SelectedIndex < 0) ThemeCombo.SelectedIndex = 0;
             UpdateNdmStatus(config.NdmDatabase);
+            AboutVersionText.Text = "版本 " + AppInfo.Version;
         }
 
         private void BrowseRoot_Click(object sender, RoutedEventArgs e)
@@ -92,6 +94,58 @@ namespace OtaStudio.UI
         private void Hyperlink_RequestNavigate(object sender, RequestNavigateEventArgs e)
         {
             Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true }); e.Handled = true;
+        }
+
+        private void OpenGitHub_Click(object sender, RoutedEventArgs e)
+        {
+            OpenUrl(AppInfo.GitHubUrl);
+        }
+
+        private void OpenLanzou_Click(object sender, RoutedEventArgs e)
+        {
+            OpenUrl(AppInfo.LanzouUrl);
+        }
+
+        private async void GetLatestVersion_Click(object sender, RoutedEventArgs e)
+        {
+            GetLatestVersionButton.IsEnabled = false;
+            GetLatestVersionButton.Content = "正在检查…";
+            UpdateStatusText.Foreground = (System.Windows.Media.Brush)FindResource("MutedBrush");
+            UpdateStatusText.Text = "正在连接 GitHub Releases…";
+            try
+            {
+                var result = await updateService.CheckAsync();
+                if (!string.IsNullOrEmpty(result.Error))
+                {
+                    UpdateStatusText.Foreground = (System.Windows.Media.Brush)FindResource("WarningBrush");
+                    UpdateStatusText.Text = "检查更新失败：" + result.Error;
+                    return;
+                }
+                if (!result.HasUpdate)
+                {
+                    UpdateStatusText.Foreground = (System.Windows.Media.Brush)FindResource("SuccessBrush");
+                    UpdateStatusText.Text = "当前已是最新版本 v" + result.CurrentVersion;
+                    return;
+                }
+                UpdateStatusText.Foreground = (System.Windows.Media.Brush)FindResource("SuccessBrush");
+                UpdateStatusText.Text = "发现新版本 v" + result.LatestVersion + "，正在打开下载页面…";
+                OpenUrl(string.IsNullOrEmpty(result.DownloadUrl) ? result.ReleaseUrl : result.DownloadUrl);
+            }
+            catch (Exception error)
+            {
+                UpdateStatusText.Foreground = (System.Windows.Media.Brush)FindResource("WarningBrush");
+                UpdateStatusText.Text = "检查更新失败：" + error.Message;
+            }
+            finally
+            {
+                GetLatestVersionButton.IsEnabled = true;
+                GetLatestVersionButton.Content = "获取新版本";
+            }
+        }
+
+        private static void OpenUrl(string url)
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
     }
 }
