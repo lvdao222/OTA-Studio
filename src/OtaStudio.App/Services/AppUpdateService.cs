@@ -9,7 +9,7 @@ namespace OtaStudio.Services
 {
     public static class AppInfo
     {
-        public const string Version = "0.3.1";
+        public const string Version = "0.4.0";
         public const string GitHubUrl = "https://github.com/lvdao222/OTA-Studio";
         public const string ReleasesUrl = GitHubUrl + "/releases";
         public const string LanzouUrl = "https://wwbpp.lanzn.com/b00oejkgid";

@@ -20,11 +20,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "OTA Studio contributors\0"
             VALUE "FileDescription", "OTA Studio 启动器\0"
-            VALUE "FileVersion", "0.3.1.0\0"
+            VALUE "FileVersion", "0.4.0.0\0"
             VALUE "InternalName", "OTA-Studio\0"
             VALUE "OriginalFilename", "OTA-Studio.exe\0"
             VALUE "ProductName", "OTA Studio\0"
-            VALUE "ProductVersion", "0.3.1.0\0"
+            VALUE "ProductVersion", "0.4.0.0\0"
         END
     END
     BLOCK "VarFileInfo"
