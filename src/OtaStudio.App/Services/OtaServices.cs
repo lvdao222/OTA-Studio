@@ -101,7 +101,7 @@ namespace OtaStudio.Services
             if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || string.IsNullOrEmpty(uri.Query)) return null;
             var pairs = uri.Query.TrimStart('?').Split('&').Select(item => item.Split(new[] { '=' }, 2))
                 .Where(item => item.Length == 2).GroupBy(item => Uri.UnescapeDataString(item[0])).ToDictionary(g => g.Key, g => Uri.UnescapeDataString(g.First()[1]));
-            foreach (var key in new[] { "expires", "expire", "Expires", "Expire", "deadline" })
+            foreach (var key in new[] { "expires", "expire", "Expires", "Expire", "x-oss-expires", "deadline" })
             {
                 string value;
                 long stamp;

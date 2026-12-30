@@ -58,9 +58,14 @@ Windows 7 需要用户另行安装 .NET 4.8；启动器会检测并给出官方�
 - 修复数字子串误匹配：`15 5G` 只命中 realme 15 5G，不会命中 realme 11 5G；`11 5G` 同理。
 - 支持最新全量包、精确版本号、地区选择与记忆上次地区。
 - 官方 Component OTA v3 接口优先；只读目录用于设备发现和历史版本兜底。
+- 合并 OOS Downloader 的 OPPO / 一加 / realme 机型、地区、Android 版本、分支和 `taste` 配置并直接查询 OTA 协议；可补充旧配置看不到的版本，例如一加 13 欧版 `CPH2653_17.0.2.300(EX01)`。OOS 协议未命中时还会读取 OxygenUpdater 收录的完整包记录，并明确标记来源与链接可能过期的风险。
 - 官方域名白名单、下载前临时链接验证与签名有效期识别。
 - 调用本机 Neat Download Manager 的 WebSocket 接口，不提供其他下载器降级。
 - 读取 NDM 本机数据库获取真实任务状态，完成后归档、MD5/长度校验。
+- 下载任务支持“强制停止”本地终态：即使 NDM 数据库仍残留“下载中”，任务也不会再被旧记录覆盖；可重新下载或移除记录。
+- “复制 OTA 链接”会先解析并验证最终跳转，只复制真正的二进制下载直链，不复制目录接口或 JSON 响应地址。
+- 下载任务实时显示签名链接的剩余有效时间，最后 5 分钟和过期状态会单独警告。
+- 可从完整 OTA 单独提取并下载某个镜像分区，不必先下载整包；`init_boot`、`boot`、`vendor_boot`、`dtbo`、`recovery` 五个常用镜像优先显示，其余镜像放在可搜索的二级区域，并支持进度显示、保存路径和中途取消。
 - 可选调用 `lvdao-tool` 解包全部可用分区；解包失败可单独重试，不重复下载 OTA。
 - Miuix 深色/浅色主题，跟随系统，不收集遥测。
 
@@ -119,6 +124,7 @@ dist/OTA-Studio.exe          当前构建产物
 - ARB 索引与 `xbl_config` 解析思路参考 [Bartixxx32/Oneplus-antirollchecker](https://github.com/Bartixxx32/Oneplus-antirollchecker)；OTA 包解析由 OTA Studio 以独立 C# 实现完成。
 - `SharpZipLib`、`SharpCompress`、`System.Buffers`、`System.Memory` 与 `System.Runtime.CompilerServices.Unsafe` 采用 MIT License。
 - `oplus-ota` OTA 协议来源与 OTA Pulse 目录采用 Apache License 2.0。
+- OOS Downloader 仅作为公开 OTA 元数据与渠道配置来源，方便补充 OxygenUpdater 已收录的 OPPO / 一加 / realme 版本；其接口不由本项目控制，也没有可用性保证。
 - 应用图标由项目提供者提供并用于 OTA Studio。
 
 详细说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
@@ -127,6 +133,6 @@ dist/OTA-Studio.exe          当前构建产物
 
 - 精确历史版本只能来自可访问的公开完整包目录、ARB 版本记录或内置旧机型记录；更早期且这些来源都没有收录的机型会明确提示，不能伪造版本或下载链接。
 - 官方接口公钥或协议变化时，需要更新内置协议数据。
-- 运营商定制、内测、账号绑定、设备凭证或已下架包不在自动查询范围。
+- ColorOS 17 的公开 `taste` 尝鲜分支已纳入自动查询；运营商定制、封闭内测、账号绑定、设备凭证或完全未收录的已下架包仍不在自动查询范围。
 - Windows 7 已停止安全更新，建议仅在隔离或兼容环境中使用。
 - OTA Studio 不替代厂商刷机工具；刷机前请自行核对型号、地区、ARB 与 Bootloader 限制。

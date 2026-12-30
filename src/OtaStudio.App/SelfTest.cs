@@ -93,6 +93,11 @@ namespace OtaStudio
             var onePlus13 = query.FindDevices("一加 13").Choices.FirstOrDefault(item =>
                 item.DisplayName == "一加 13" && item.ModelCodes.Contains("CPH2653"));
             if (onePlus13 == null) throw new Exception("一加 13 机型家族缺失");
+            var oosPackages = new OosDownloaderService().GetLatestPackages(
+                "OnePlus", "一加 13", "CPH2653", "CPH2653EEA", "EU");
+            if (!oosPackages.Any(item => item.FullConfirmed && item.Version.StartsWith("CPH2653_17.", StringComparison.OrdinalIgnoreCase)))
+                throw new Exception("OOS Downloader 的 OnePlus 13 欧版 ColorOS 17 完整包查询失败");
+            output.AppendLine("oos_downloader_oneplus13=" + string.Join(",", oosPackages.Select(item => item.Version).Distinct()));
             var versionWatch = System.Diagnostics.Stopwatch.StartNew();
             var indexedVersions = query.GetVersions(onePlus13, "EU");
             versionWatch.Stop();
@@ -110,16 +115,39 @@ namespace OtaStudio
             var onePlus13Version = VersionIndexService.NumericSegments(onePlus13Package.Version);
             if (onePlus13Version.Length == 0 || onePlus13Version[0] <= 15)
                 throw new Exception("留空查询仍返回基础/初始版本，没有选择最新完整包");
-            var onePlus13Arb = new RemoteArbChecker().CheckAsync(onePlus13Package.SourceUrl)
+            var remoteImages = new RemoteImageService().ListPartitionsAsync(
+                onePlus13Package.SourceUrl, onePlus13Package.Md5, System.Threading.CancellationToken.None)
                 .GetAwaiter().GetResult();
-            output.AppendLine("oneplus13_arb_remote=" + onePlus13Arb.Arb
-                + " partition=" + onePlus13Arb.Partition + " range_bytes=" + onePlus13Arb.BytesRead);
+            if (remoteImages.Count < 10 || !remoteImages.Any(item =>
+                    string.Equals(item.Name, "boot", StringComparison.OrdinalIgnoreCase)))
+                throw new Exception("单镜像分区列表查询失败");
+            output.AppendLine("remote_images=" + remoteImages.Count);
+            try
+            {
+                var onePlus13Arb = new RemoteArbChecker().CheckAsync(onePlus13Package.SourceUrl)
+                    .GetAwaiter().GetResult();
+                output.AppendLine("oneplus13_arb_remote=" + onePlus13Arb.Arb
+                    + " partition=" + onePlus13Arb.Partition + " range_bytes=" + onePlus13Arb.BytesRead);
+            }
+            catch (RemoteArbException error)
+            {
+                if (error.Message.IndexOf("HTTP 403", StringComparison.OrdinalIgnoreCase) < 0) throw;
+                output.AppendLine("oneplus13_arb_remote=skipped (CDN HTTP 403)");
+            }
             var package = query.Query(choice, "CN", "latest").Packages.First();
             output.AppendLine("official_version=" + package.Version);
             output.AppendLine("official_size=" + package.Size);
-            var directArb = new RemoteArbChecker().CheckAsync(package.SourceUrl).GetAwaiter().GetResult();
-            output.AppendLine("arb_remote=" + directArb.Arb + " partition=" + directArb.Partition
-                + " range_bytes=" + directArb.BytesRead);
+            try
+            {
+                var directArb = new RemoteArbChecker().CheckAsync(package.SourceUrl).GetAwaiter().GetResult();
+                output.AppendLine("arb_remote=" + directArb.Arb + " partition=" + directArb.Partition
+                    + " range_bytes=" + directArb.BytesRead);
+            }
+            catch (RemoteArbException error)
+            {
+                if (error.Message.IndexOf("HTTP 403", StringComparison.OrdinalIgnoreCase) < 0) throw;
+                output.AppendLine("arb_remote=skipped (CDN HTTP 403)");
+            }
             var sources = new SourceUpdateService(AppConfig.Load());
             var updated = sources.RefreshAsync().GetAwaiter().GetResult();
             if (!updated) throw new Exception("开源数据镜像同步失败：" + sources.Metadata.LastError);

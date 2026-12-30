@@ -77,7 +77,7 @@ namespace OtaStudio.Services
             lock (sync)
             {
                 var task = tasks.FirstOrDefault(item => item.Id == id);
-                if (task == null || !Statuses.Retryable.Contains(task.Status)) return false;
+                if (task == null || !Statuses.Retryable.Contains(task.Status) || inProgress.Contains(id)) return false;
                 task.Status = Statuses.Queued; task.Error = ""; task.NdmTaskId = null; task.NdmAfterId = 0;
                 task.NdmFilename = ""; task.NdmFolder = ""; task.ResolvedUrl = ""; task.TargetPath = "";
                 task.UpdatedAt = Now();
@@ -85,6 +85,21 @@ namespace OtaStudio.Services
                 SaveLocked();
             }
             Notify(); Schedule(); return true;
+        }
+
+        public bool ForceStopTask(string id)
+        {
+            lock (sync)
+            {
+                var task = tasks.FirstOrDefault(item => item.Id == id);
+                if (task == null || !Statuses.Stoppable.Contains(task.Status)) return false;
+                task.Status = Statuses.Stopped;
+                task.Error = "";
+                AppendLog(task, "用户强制停止；已冻结 OTA Studio 状态，不再采用 NDM 数据库中的旧状态");
+                SaveLocked();
+            }
+            Notify();
+            return true;
         }
 
         public bool RetryUnpack(string id)
@@ -109,7 +124,8 @@ namespace OtaStudio.Services
             lock (sync)
             {
                 var task = tasks.FirstOrDefault(item => item.Id == id);
-                if (task == null || Statuses.Active.Contains(task.Status) || task.Status == Statuses.Queued) return false;
+                if (task == null || Statuses.Active.Contains(task.Status) || task.Status == Statuses.Queued
+                    || inProgress.Contains(id)) return false;
                 tasks.Remove(task); SaveLocked();
             }
             Notify(); return true;
@@ -126,6 +142,8 @@ namespace OtaStudio.Services
                 tasks = store.Tasks ?? new List<DownloadTask>();
                 foreach (var task in tasks)
                 {
+                    if (!task.ExpiresAt.HasValue && !string.IsNullOrEmpty(task.ResolvedUrl))
+                        task.ExpiresAt = LinkResolver.ExpiryFromUrl(task.ResolvedUrl);
                     if (task.Status == Statuses.Preparing) task.Status = Statuses.Queued;
                     else if (task.Status == Statuses.Unpacking)
                     {
@@ -158,7 +176,7 @@ namespace OtaStudio.Services
             lock (sync)
             {
                 var task = tasks.FirstOrDefault(item => item.Id == id);
-                if (task == null) return;
+                if (task == null || task.Status == Statuses.Stopped) return;
                 task.Status = status;
                 if (error != null) task.Error = UrlSafety.RedactText(error);
                 if (!string.IsNullOrEmpty(log)) AppendLog(task, log);
@@ -193,10 +211,11 @@ namespace OtaStudio.Services
             try
             {
                 var task = GetTask(id);
-                if (task == null) return;
+                if (task == null || IsStopped(id)) return;
                 ResolvedLink resolved;
                 try { resolved = resolver.Resolve(task.Package.SourceUrl); }
                 catch (Exception error) { Set(id, Statuses.NeedsRefresh, "链接验证失败，未提交给 NDM", error.Message); return; }
+                if (IsStopped(id)) return;
                 var expected = task.Package.Size > 0 ? task.Package.Size : resolved.Size;
                 var target = TargetPath(task);
                 var ndmName = Path.GetFileNameWithoutExtension(target) + "__ota-" + task.Id.Substring(0, 6) + ".zip";
@@ -207,12 +226,14 @@ namespace OtaStudio.Services
                     bridge = new NdmBridge(config.NdmPort, config.NdmDatabase);
                     if (!bridge.Database.Available) throw new ServiceException("未找到 Neat Download Manager 数据库，请确认已安装并成功运行过 NDM");
                     before = bridge.Database.MaxId();
+                    if (IsStopped(id)) return;
                     bridge.Submit(resolved.FinalUrl, ndmName, "OTA Studio · " + task.Package.Model + " · " + task.Package.Version, expected, resolved.ContentType);
                 }
                 catch (Exception error) { Set(id, Statuses.DownloadFailed, "NDM 投递失败，未切换其他下载器", error.Message); return; }
                 lock (sync)
                 {
                     var current = tasks.First(item => item.Id == id);
+                    if (current.Status == Statuses.Stopped) return;
                     current.ResolvedUrl = resolved.FinalUrl; current.ExpiresAt = resolved.ExpiresAt; current.NdmAfterId = before;
                     current.NdmFilename = ndmName; current.TargetPath = target; current.DownloadedSize = expected;
                     current.Status = Statuses.Accepted; current.UpdatedAt = Now();
@@ -229,8 +250,19 @@ namespace OtaStudio.Services
             }
             finally
             {
-                lock (sync) inProgress.Remove(id);
+                bool changed;
+                lock (sync) changed = inProgress.Remove(id);
+                if (changed) Notify();
                 Schedule();
+            }
+        }
+
+        private bool IsStopped(string id)
+        {
+            lock (sync)
+            {
+                var task = tasks.FirstOrDefault(item => item.Id == id);
+                return task == null || task.Status == Statuses.Stopped;
             }
         }
 
@@ -276,7 +308,8 @@ namespace OtaStudio.Services
             lock (sync)
             {
                 var task = tasks.FirstOrDefault(item => item.Id == id);
-                if (task == null || task.Status == Statuses.NeedsRefresh || task.Status == Statuses.DownloadFailed || task.Status == Statuses.HashMismatch) return;
+                if (task == null || task.Status == Statuses.Stopped || task.Status == Statuses.NeedsRefresh
+                    || task.Status == Statuses.DownloadFailed || task.Status == Statuses.HashMismatch) return;
                 changed = task.NdmTaskId != record.Id || task.Status != MappedStatus(record.NormalizedStatus);
                 task.NdmTaskId = record.Id; task.NdmFilename = record.Filename; task.NdmFolder = record.Folder;
                 if (record.ExpectedSize > 0) task.DownloadedSize = record.ExpectedSize;

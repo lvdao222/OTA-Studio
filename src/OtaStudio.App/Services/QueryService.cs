@@ -56,6 +56,7 @@ namespace OtaStudio.Services
         private readonly ReferenceCatalogService reference;
         private readonly ModelIndexService modelIndex;
         private readonly ArbIndexService arbVersionIndex = new ArbIndexService();
+        private readonly OosDownloaderService oosDownloader = new OosDownloaderService();
         private readonly ConcurrentDictionary<string, VersionIndexCacheEntry> versionIndexCache =
             new ConcurrentDictionary<string, VersionIndexCacheEntry>(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, Lazy<QueryResponse>> versionIndexLoads =
@@ -337,6 +338,16 @@ namespace OtaStudio.Services
                     try { packages.Add(official.QueryLatest(requestedVariant)); }
                     catch (Exception error) { errors.Add(error.Message); }
                 });
+                work.Add(() =>
+                {
+                    try
+                    {
+                        foreach (var package in oosDownloader.GetLatestPackages(
+                            choice.Brand, choice.Device, requestedVariant.Model, requestedVariant.Product, region))
+                            packages.Add(package);
+                    }
+                    catch { }
+                });
             }
             if (work.Count > 0)
                 Parallel.Invoke(new ParallelOptions { MaxDegreeOfParallelism = Math.Min(8, work.Count) }, work.ToArray());
@@ -411,7 +422,11 @@ namespace OtaStudio.Services
             {
                 var note = latest.Source == "official"
                     ? "已对比官方接口与完整包目录，当前为版本号最高的可用完整包"
-                    : "官方直连接口的基础版本较旧；已从完整包目录选择版本号最高的可用完整包";
+                    : latest.Source == "oosdownloader"
+                        ? "已合并官方 Component OTA 与 OOS Downloader 的最新渠道配置，当前为版本号最高的可用完整包"
+                        : latest.Source == "oxygenupdater"
+                            ? "当前完整包来自 OxygenUpdater 收录记录（经 OOS Downloader），请留意链接有效期"
+                            : "官方直连接口的基础版本较旧；已从完整包目录选择版本号最高的可用完整包";
                 return new QueryResponse { Packages = { latest }, Note = note };
             }
 

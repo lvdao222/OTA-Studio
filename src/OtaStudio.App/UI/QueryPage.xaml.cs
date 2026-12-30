@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -18,6 +20,13 @@ namespace OtaStudio.UI
         private readonly OtaQueryService service;
         private readonly ArbIndexService arbIndex = new ArbIndexService();
         private readonly RemoteArbChecker remoteArb = new RemoteArbChecker();
+        private readonly RemoteImageService imageService = new RemoteImageService();
+        private CancellationTokenSource imageOperation;
+        private int imageOperationVersion;
+        private static readonly string[] CommonImageOrder = { "init_boot", "boot", "vendor_boot", "dtbo", "recovery" };
+        private List<OtaPartitionInfo> otherImagePartitions = new List<OtaPartitionInfo>();
+        private OtaPartitionInfo selectedImagePartition;
+        private bool suppressImageSelection;
         private List<DeviceChoice> choices = new List<DeviceChoice>();
         private List<OtaPackage> alternatives = new List<OtaPackage>();
         private OtaPackage currentPackage;
@@ -607,6 +616,7 @@ namespace OtaStudio.UI
         private void PresentPackage(OtaPackage package)
         {
             currentPackage = package; EmptyCard.Visibility = Visibility.Collapsed; DetailCard.Visibility = Visibility.Visible;
+            ResetImagePanel(package);
             BrandBadgeText.Text = package.Brand.ToUpperInvariant(); RegionBadgeText.Text = package.Region;
             FullBadgeText.Text = package.FullConfirmed ? "已确认完整包" : "完整包类型未确认";
             FullBadgeText.Foreground = Brush(package.FullConfirmed ? "SuccessBrush" : "WarningBrush");
@@ -630,6 +640,282 @@ namespace OtaStudio.UI
             DownloadButton.IsEnabled = package.FullConfirmed; CopyButton.IsEnabled = !string.IsNullOrEmpty(package.SourceUrl);
             ChangelogButton.Visibility = string.IsNullOrEmpty(package.ChangelogUrl) ? Visibility.Collapsed : Visibility.Visible;
             UnpackCheck.IsChecked = config.AutoUnpack;
+        }
+
+        private void ResetImagePanel(OtaPackage package)
+        {
+            imageOperationVersion++;
+            if (imageOperation != null)
+            {
+                try { imageOperation.Cancel(); } catch { }
+                imageOperation.Dispose();
+                imageOperation = null;
+            }
+            suppressImageSelection = true;
+            ImagePartitionCombo.ItemsSource = null;
+            ImagePartitionCombo.IsEnabled = false;
+            OtherImageCombo.ItemsSource = null;
+            OtherImageCombo.IsEnabled = false;
+            otherImagePartitions.Clear();
+            ImageSearchInput.Text = "";
+            OtherImagesPanel.Visibility = Visibility.Collapsed;
+            MoreImagesButton.Visibility = Visibility.Collapsed;
+            selectedImagePartition = null;
+            suppressImageSelection = false;
+            DownloadImageButton.IsEnabled = false;
+            CancelImageButton.Visibility = Visibility.Collapsed;
+            ImageDownloadProgress.IsIndeterminate = false;
+            ImageDownloadProgress.Value = 0;
+            ImageStatus.Foreground = Brush("MutedBrush");
+            ImageStatus.Text = "先加载镜像列表，再选择要单独下载的分区。";
+            LoadImagesButton.Content = "加载镜像列表";
+            LoadImagesButton.IsEnabled = package != null && !string.IsNullOrEmpty(package.SourceUrl);
+            ImageCard.Visibility = package != null && !string.IsNullOrEmpty(package.SourceUrl)
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private async void LoadImagesButton_Click(object sender, RoutedEventArgs e)
+        {
+            var package = currentPackage;
+            if (package == null || string.IsNullOrEmpty(package.SourceUrl)) return;
+            var operation = BeginImageOperation(out var version);
+            LoadImagesButton.IsEnabled = false;
+            LoadImagesButton.Content = "正在准备镜像…";
+            CancelImageButton.Visibility = Visibility.Visible;
+            ImageStatus.Foreground = Brush("MutedBrush");
+            ImageStatus.Text = "正在读取分区列表；首次处理该 OTA 可能需要等待服务端提取。";
+            try
+            {
+                var partitions = await imageService.ListPartitionsAsync(package.SourceUrl, package.Md5, operation.Token);
+                if (version != imageOperationVersion || !ReferenceEquals(currentPackage, package)) return;
+                var common = new List<OtaPartitionInfo>();
+                foreach (var name in CommonImageOrder)
+                {
+                    var match = partitions.FirstOrDefault(item => string.Equals(
+                        NormalizedImageName(item.Name), name, StringComparison.OrdinalIgnoreCase));
+                    if (match != null) common.Add(match);
+                }
+                otherImagePartitions = partitions
+                    .Where(item => !common.Any(known => ReferenceEquals(known, item)))
+                    .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase).ToList();
+                suppressImageSelection = true;
+                ImagePartitionCombo.ItemsSource = common;
+                var preferred = common.FirstOrDefault(item =>
+                    string.Equals(NormalizedImageName(item.Name), "init_boot", StringComparison.OrdinalIgnoreCase))
+                    ?? common.FirstOrDefault();
+                ImagePartitionCombo.SelectedItem = preferred;
+                selectedImagePartition = preferred;
+                OtherImageCombo.SelectedItem = null;
+                suppressImageSelection = false;
+                ImagePartitionCombo.IsEnabled = common.Count > 0;
+                MoreImagesButton.Visibility = otherImagePartitions.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                MoreImagesButton.Content = "其他镜像 · " + otherImagePartitions.Count;
+                if (otherImagePartitions.Count == 0) OtherImagesPanel.Visibility = Visibility.Collapsed;
+                UpdateOtherImageResults();
+                DownloadImageButton.IsEnabled = selectedImagePartition != null;
+                ImageStatus.Text = partitions.Count == 0
+                    ? "该 OTA 没有返回可单独提取的镜像分区。"
+                    : "已找到 " + partitions.Count + " 个镜像，其中 " + common.Count + " 个常用镜像已排在上方；其余 "
+                        + otherImagePartitions.Count + " 个可在二级区域搜索。首次下载某个分区时可能需要等待解压。";
+            }
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            {
+                if (version == imageOperationVersion) SetImageStatus("已取消加载镜像列表。", false);
+            }
+            catch (OperationCanceledException)
+            {
+                if (version == imageOperationVersion) SetImageStatus("读取镜像列表超时，请稍后重试。", true);
+            }
+            catch (Exception error)
+            {
+                if (version == imageOperationVersion)
+                    SetImageStatus("镜像列表加载失败：" + UrlSafety.RedactText(error.Message), true);
+            }
+            finally
+            {
+                if (version == imageOperationVersion)
+                {
+                    LoadImagesButton.Content = "重新加载镜像";
+                    LoadImagesButton.IsEnabled = true;
+                    CancelImageButton.Visibility = Visibility.Collapsed;
+                }
+            }
+        }
+
+        private void ImagePartitionCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (suppressImageSelection) return;
+            var partition = ImagePartitionCombo.SelectedItem as OtaPartitionInfo;
+            if (partition == null) return;
+            selectedImagePartition = partition;
+            suppressImageSelection = true;
+            OtherImageCombo.SelectedItem = null;
+            suppressImageSelection = false;
+            DownloadImageButton.IsEnabled = true;
+            SetImageStatus("已选择常用镜像 " + partition.Name + " · " + FormatSize(partition.Size), false);
+        }
+
+        private void MoreImagesButton_Click(object sender, RoutedEventArgs e)
+        {
+            OtherImagesPanel.Visibility = OtherImagesPanel.Visibility == Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
+            if (OtherImagesPanel.Visibility == Visibility.Visible)
+            {
+                UpdateOtherImageResults();
+                ImageSearchInput.Focus();
+            }
+        }
+
+        private void ImageSearchInput_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            UpdateOtherImageResults();
+        }
+
+        private void OtherImageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (suppressImageSelection) return;
+            var partition = OtherImageCombo.SelectedItem as OtaPartitionInfo;
+            if (partition == null) return;
+            selectedImagePartition = partition;
+            suppressImageSelection = true;
+            ImagePartitionCombo.SelectedItem = null;
+            suppressImageSelection = false;
+            DownloadImageButton.IsEnabled = true;
+            SetImageStatus("已从其他镜像中选择 " + partition.Name + " · " + FormatSize(partition.Size), false);
+        }
+
+        private void UpdateOtherImageResults()
+        {
+            if (OtherImageCombo == null || ImageSearchInput == null) return;
+            var query = (ImageSearchInput.Text ?? "").Trim();
+            var filtered = string.IsNullOrEmpty(query)
+                ? otherImagePartitions.ToList()
+                : otherImagePartitions.Where(item => item.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            suppressImageSelection = true;
+            OtherImageCombo.ItemsSource = filtered;
+            OtherImageCombo.IsEnabled = filtered.Count > 0;
+            suppressImageSelection = false;
+            OtherImageHint.Text = string.IsNullOrEmpty(query)
+                ? "输入分区名可实时筛选，例如 vendor、modem、system。"
+                : filtered.Count == 0
+                    ? "没有匹配“" + query + "”的其他镜像。"
+                    : "找到 " + filtered.Count + " 个匹配镜像。";
+        }
+
+        private static string NormalizedImageName(string name)
+        {
+            var value = (name ?? "").Trim();
+            return value.EndsWith(".img", StringComparison.OrdinalIgnoreCase)
+                ? value.Substring(0, value.Length - 4) : value;
+        }
+
+        private async void DownloadImageButton_Click(object sender, RoutedEventArgs e)
+        {
+            var package = currentPackage;
+            var partition = selectedImagePartition;
+            if (package == null || partition == null) return;
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = partition.Name.EndsWith(".img", StringComparison.OrdinalIgnoreCase)
+                    ? partition.Name : partition.Name + ".img",
+                Filter = "镜像文件 (*.img)|*.img|所有文件 (*.*)|*.*",
+                Title = "保存 " + partition.Name
+            };
+            if (Directory.Exists(config.DownloadRoot)) dialog.InitialDirectory = config.DownloadRoot;
+            if (dialog.ShowDialog() != true) return;
+            var operation = BeginImageOperation(out var version);
+            DownloadImageButton.IsEnabled = false;
+            ImagePartitionCombo.IsEnabled = false;
+            OtherImageCombo.IsEnabled = false;
+            MoreImagesButton.IsEnabled = false;
+            ImageSearchInput.IsEnabled = false;
+            LoadImagesButton.IsEnabled = false;
+            CancelImageButton.Visibility = Visibility.Visible;
+            ImageDownloadProgress.IsIndeterminate = false;
+            ImageDownloadProgress.Value = 0;
+            SetImageStatus("正在启动 " + partition.Name + " 提取…", false);
+            var progress = new Progress<ImageDownloadProgress>(item =>
+            {
+                if (version != imageOperationVersion) return;
+                if (item.Total > 0)
+                {
+                    var percent = Math.Max(0, Math.Min(100, item.Received * 100.0 / item.Total));
+                    ImageDownloadProgress.Value = percent;
+                    ImageStatus.Text = "正在下载并解压 " + partition.Name + " · "
+                        + FormatSize(item.Received) + " / " + FormatSize(item.Total)
+                        + " · " + percent.ToString("F1") + "%";
+                }
+                else
+                {
+                    ImageDownloadProgress.IsIndeterminate = true;
+                    ImageStatus.Text = "正在下载并解压 " + partition.Name + " · 已接收 " + FormatSize(item.Received);
+                }
+            });
+            try
+            {
+                var received = await imageService.DownloadImageAsync(
+                    package.SourceUrl, package.Md5, partition, dialog.FileName, progress, operation.Token);
+                if (version != imageOperationVersion) return;
+                ImageDownloadProgress.IsIndeterminate = false;
+                ImageDownloadProgress.Value = 100;
+                SetImageStatus("镜像已保存：" + FormatSize(received) + " · " + dialog.FileName, false);
+            }
+            catch (OperationCanceledException) when (operation.IsCancellationRequested)
+            {
+                if (version == imageOperationVersion)
+                {
+                    ImageDownloadProgress.IsIndeterminate = false;
+                    SetImageStatus("镜像下载已取消，未完成的临时文件已删除。", false);
+                }
+            }
+            catch (Exception error)
+            {
+                if (version == imageOperationVersion)
+                {
+                    ImageDownloadProgress.IsIndeterminate = false;
+                    SetImageStatus("镜像提取失败：" + UrlSafety.RedactText(error.Message), true);
+                }
+            }
+            finally
+            {
+                if (version == imageOperationVersion)
+                {
+                    CancelImageButton.Visibility = Visibility.Collapsed;
+                    ImagePartitionCombo.IsEnabled = ImagePartitionCombo.Items.Count > 0;
+                    OtherImageCombo.IsEnabled = otherImagePartitions.Count > 0;
+                    MoreImagesButton.IsEnabled = otherImagePartitions.Count > 0;
+                    ImageSearchInput.IsEnabled = true;
+                    DownloadImageButton.IsEnabled = selectedImagePartition != null;
+                    LoadImagesButton.IsEnabled = true;
+                }
+            }
+        }
+
+        private CancellationTokenSource BeginImageOperation(out int version)
+        {
+            version = ++imageOperationVersion;
+            if (imageOperation != null)
+            {
+                try { imageOperation.Cancel(); } catch { }
+                imageOperation.Dispose();
+            }
+            imageOperation = new CancellationTokenSource();
+            return imageOperation;
+        }
+
+        private void CancelImageButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (imageOperation != null)
+            {
+                try { imageOperation.Cancel(); } catch { }
+                SetImageStatus("正在取消…", false);
+            }
+        }
+
+        private void SetImageStatus(string text, bool error)
+        {
+            ImageStatus.Text = text;
+            ImageStatus.Foreground = Brush(error ? "DangerBrush" : "MutedBrush");
         }
 
         private async Task LoadArbAsync(OtaPackage package)
@@ -742,11 +1028,36 @@ namespace OtaStudio.UI
             if (currentPackage != null) DownloadRequested?.Invoke(currentPackage, UnpackCheck.IsChecked == true);
         }
 
-        private void CopyButton_Click(object sender, RoutedEventArgs e)
+        private async void CopyButton_Click(object sender, RoutedEventArgs e)
         {
-            if (currentPackage == null) return;
-            Clipboard.SetText(currentPackage.SourceUrl);
-            ShowBanner("OTA 链接已复制。该链接可能带有有效期，提交 NDM 时会重新验证。", false);
+            var package = currentPackage;
+            if (package == null || string.IsNullOrEmpty(package.SourceUrl)) return;
+            CopyButton.IsEnabled = false;
+            CopyButton.Content = "正在解析直链…";
+            try
+            {
+                var resolved = await Task.Run(() => new LinkResolver().Resolve(package.SourceUrl));
+                if (!ReferenceEquals(currentPackage, package)) return;
+                Clipboard.SetText(resolved.FinalUrl);
+                var expiry = resolved.ExpiresAt.HasValue
+                    ? "有效至 " + FormatTime(resolved.ExpiresAt.Value * 1000)
+                    : "未声明有效期，但仍可能由服务端临时失效";
+                LinkState.Text = "真实下载直链已验证并复制；" + expiry + "。";
+                ShowBanner("已复制真实的 OTA 下载直链，而不是目录、接口或 JSON 地址；" + expiry + "。", false);
+            }
+            catch (Exception error)
+            {
+                if (ReferenceEquals(currentPackage, package))
+                    ShowBanner("未能取得真实下载直链：" + UrlSafety.RedactText(error.Message), true);
+            }
+            finally
+            {
+                if (ReferenceEquals(currentPackage, package))
+                {
+                    CopyButton.Content = "复制 OTA 链接";
+                    CopyButton.IsEnabled = !string.IsNullOrEmpty(package.SourceUrl);
+                }
+            }
         }
 
         private void ChangelogButton_Click(object sender, RoutedEventArgs e)

@@ -19,6 +19,7 @@ namespace OtaStudio
         public const string LengthVerified = "length_verified";
         public const string DownloadFailed = "download_failed";
         public const string HashMismatch = "hash_mismatch";
+        public const string Stopped = "stopped";
         public const string Unpacking = "unpacking";
         public const string Unpacked = "unpacked";
         public const string UnpackFailed = "unpack_failed";
@@ -30,7 +31,12 @@ namespace OtaStudio
 
         public static readonly HashSet<string> Retryable = new HashSet<string>
         {
-            NeedsRefresh, DownloadFailed, HashMismatch
+            NeedsRefresh, DownloadFailed, HashMismatch, Stopped
+        };
+
+        public static readonly HashSet<string> Stoppable = new HashSet<string>
+        {
+            Queued, Preparing, Accepted, Downloading, Stalled
         };
 
         public static readonly HashSet<string> VerifiedSet = new HashSet<string>
@@ -53,6 +59,7 @@ namespace OtaStudio
                 case LengthVerified: return "长度校验通过（官方未提供哈希）";
                 case DownloadFailed: return "NDM 下载失败";
                 case HashMismatch: return "文件校验不匹配";
+                case Stopped: return "已强制停止";
                 case Unpacking: return "lvdao-tool 解包中";
                 case Unpacked: return "解包完成";
                 case UnpackFailed: return "OTA 已完成，解包失败";

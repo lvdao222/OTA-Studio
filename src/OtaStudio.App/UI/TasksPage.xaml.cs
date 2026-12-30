@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -14,6 +15,14 @@ namespace OtaStudio.UI
     {
         private readonly TaskManager manager;
         private readonly DispatcherTimer subtitleTimer;
+        private readonly DispatcherTimer expiryTimer;
+        private readonly Dictionary<string, ExpiryLabel> expiryLabels = new Dictionary<string, ExpiryLabel>();
+
+        private class ExpiryLabel
+        {
+            public TextBlock Text { get; set; }
+            public long ExpiresAt { get; set; }
+        }
 
         public TasksPage(TaskManager manager)
         {
@@ -25,6 +34,9 @@ namespace OtaStudio.UI
                 subtitleTimer.Stop();
                 Subtitle.Text = "由 NDM 执行下载；OTA Studio 负责链接、归档、校验与可选解包";
             };
+            expiryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            expiryTimer.Tick += (sender, args) => UpdateExpiryCountdowns();
+            expiryTimer.Start();
             Refresh();
         }
 
@@ -39,6 +51,7 @@ namespace OtaStudio.UI
         {
             var tasks = manager.GetTasks();
             TaskList.Children.Clear();
+            expiryLabels.Clear();
             EmptyCard.Visibility = tasks.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             var active = tasks.Count(item => Statuses.Active.Contains(item.Status) || item.Status == Statuses.Queued);
             ActiveBadgeText.Text = active + " 个进行中";
@@ -65,11 +78,18 @@ namespace OtaStudio.UI
                 Text = task.Package.Version, Style = (Style)FindResource("VersionTitle"), Margin = new Thickness(0, 13, 0, 0)
             });
             var subtitle = task.Package.Device + "  ·  " + task.Package.Model + "  ·  " + QueryPage.FormatSize(task.Package.Size) + "  ·  " + task.Package.SourceLabel;
-            if (task.ExpiresAt.HasValue) subtitle += "  ·  已解析链接有效至 " + QueryPage.FormatTime(task.ExpiresAt.Value * 1000);
             stack.Children.Add(new TextBlock
             {
                 Text = subtitle, Foreground = Brush("MutedBrush"), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0)
             });
+            var expiresAt = task.ExpiresAt ?? LinkResolver.ExpiryFromUrl(task.ResolvedUrl);
+            if (expiresAt.HasValue && !Statuses.VerifiedSet.Contains(task.Status))
+            {
+                var expiry = new TextBlock { Margin = new Thickness(0, 5, 0, 0), FontSize = 11, FontWeight = FontWeights.SemiBold };
+                stack.Children.Add(expiry);
+                expiryLabels[task.Id] = new ExpiryLabel { Text = expiry, ExpiresAt = expiresAt.Value };
+                UpdateExpiryLabel(expiryLabels[task.Id]);
+            }
             var progress = new ProgressBar { Margin = new Thickness(0, 13, 0, 0), Value = Statuses.VerifiedSet.Contains(task.Status) ? 100 : Statuses.Active.Contains(task.Status) ? 55 : 0 };
             stack.Children.Add(progress);
 
@@ -77,6 +97,7 @@ namespace OtaStudio.UI
             if (task.Status == Statuses.Accepted) detail = "WebSocket 已投递；正在等待 NDM 创建下载记录。";
             else if (task.Status == Statuses.Downloading) detail = "NDM 正在执行下载。该状态直接读取自 NDM 本机任务记录。";
             else if (task.Status == Statuses.Stalled) detail = "NDM 报告任务暂停、停止或排队；应用不会自动删除或重复投递。";
+            else if (task.Status == Statuses.Stopped) detail = "已强制停止。此任务不再采用 NDM 数据库中的旧状态；不会自动删除 NDM 任务或已下载的部分文件。";
             else if (task.Status == Statuses.Verified) detail = "官方 MD5 校验通过。";
             else if (task.Status == Statuses.LengthVerified) detail = "文件长度校验通过；官方未提供内容哈希。";
             else if (task.Status == Statuses.Unpacked) detail = "OTA 文件完成校验并已通过 lvdao-tool 解包。";
@@ -99,6 +120,19 @@ namespace OtaStudio.UI
                 });
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            if (Statuses.Stoppable.Contains(task.Status))
+            {
+                var stop = ActionButton("强制停止", () =>
+                {
+                    var answer = MessageBox.Show(
+                        "强制停止只会结束 OTA Studio 中的任务状态，不会删除 NDM 任务或已下载的部分文件。\n\n"
+                        + "如果 NDM 仍在下载，请先在 NDM 中停止。是否继续？",
+                        "强制停止下载", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (answer == MessageBoxResult.Yes) manager.ForceStopTask(task.Id);
+                });
+                stop.ToolTip = "不再采用 NDM 数据库里残留的“下载中”状态";
+                buttons.Children.Add(stop);
+            }
             if (Statuses.Retryable.Contains(task.Status))
                 buttons.Children.Add(ActionButton(task.Status == Statuses.NeedsRefresh ? "刷新链接并新建任务" : "重新下载", () => manager.RetryTask(task.Id)));
             if (task.Status == Statuses.UnpackFailed)
@@ -117,6 +151,38 @@ namespace OtaStudio.UI
             return card;
         }
 
+        private void UpdateExpiryCountdowns()
+        {
+            foreach (var item in expiryLabels.Values) UpdateExpiryLabel(item);
+        }
+
+        private void UpdateExpiryLabel(ExpiryLabel item)
+        {
+            if (item == null || item.Text == null) return;
+            var remaining = item.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            if (remaining <= 0)
+            {
+                item.Text.Foreground = Brush("DangerBrush");
+                item.Text.Text = "下载签名已过期 " + Duration(-remaining)
+                    + " · 已建立的连接可能继续，但 NDM 续传或重试会使用失效链接";
+                return;
+            }
+            if (remaining <= 300) item.Text.Foreground = Brush("WarningBrush");
+            else item.Text.Foreground = Brush("MutedBrush");
+            item.Text.Text = "下载签名剩余 " + Duration(remaining)
+                + " · 到期时间 " + QueryPage.FormatTime(item.ExpiresAt * 1000)
+                + (remaining <= 300 ? " · 建议尽快完成或停止后刷新链接" : "");
+        }
+
+        private static string Duration(long seconds)
+        {
+            if (seconds < 0) seconds = 0;
+            var span = TimeSpan.FromSeconds(seconds);
+            return span.TotalHours >= 1
+                ? ((int)span.TotalHours).ToString("00") + ":" + span.Minutes.ToString("00") + ":" + span.Seconds.ToString("00")
+                : span.Minutes.ToString("00") + ":" + span.Seconds.ToString("00");
+        }
+
         private UIElement Badge(string text, string foregroundKey, string backgroundKey)
         {
             return new Border
@@ -133,7 +199,7 @@ namespace OtaStudio.UI
         private static string ToneBrush(string status)
         {
             if (status == Statuses.Verified || status == Statuses.LengthVerified || status == Statuses.Unpacked) return "SuccessBrush";
-            if (status == Statuses.NeedsRefresh || status == Statuses.Stalled || status == Statuses.UnpackFailed) return "WarningBrush";
+            if (status == Statuses.NeedsRefresh || status == Statuses.Stalled || status == Statuses.Stopped || status == Statuses.UnpackFailed) return "WarningBrush";
             if (status == Statuses.DownloadFailed || status == Statuses.HashMismatch) return "DangerBrush";
             if (status == Statuses.Accepted || status == Statuses.Downloading || status == Statuses.Unpacking) return "AccentBrush";
             return "MutedBrush";

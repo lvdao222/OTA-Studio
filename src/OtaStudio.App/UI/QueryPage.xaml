@@ -241,6 +241,40 @@
             </StackPanel>
           </Border>
 
+          <Border x:Name="ImageCard" Style="{StaticResource SoftCard}" Margin="0,12,0,0" Visibility="Collapsed">
+            <StackPanel>
+              <TextBlock Text="单独下载某个镜像" Style="{StaticResource SectionTitle}"/>
+              <TextBlock Text="由 OOS Downloader 从完整 OTA 中提取并解压单个分区；不需要先下载 8 GB 全量包。首次提取可能需要等待服务端准备。"
+                         Style="{StaticResource MutedText}" Margin="0,7,0,0" TextWrapping="Wrap"/>
+              <TextBlock Text="常用镜像：init_boot / boot / vendor_boot / dtbo / recovery" Style="{StaticResource TinyText}" Margin="0,12,0,0"/>
+              <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                  <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="ImagePartitionCombo" MinHeight="36" Margin="0,6,0,0" IsEnabled="False" SelectionChanged="ImagePartitionCombo_SelectionChanged"/>
+                <Button x:Name="MoreImagesButton" Grid.Column="1" Content="其他镜像" Style="{StaticResource BaseButton}" Margin="10,6,0,0"
+                        Visibility="Collapsed" Click="MoreImagesButton_Click"/>
+                <Button x:Name="LoadImagesButton" Grid.Column="2" Content="加载镜像列表" Style="{StaticResource BaseButton}" Margin="10,6,0,0" Click="LoadImagesButton_Click"/>
+                <Button x:Name="CancelImageButton" Grid.Column="3" Content="取消" Style="{StaticResource BaseButton}" Margin="10,6,0,0" Visibility="Collapsed" Click="CancelImageButton_Click"/>
+              </Grid>
+              <Border x:Name="OtherImagesPanel" Background="{DynamicResource Surface2Brush}" CornerRadius="10" Padding="12" Margin="0,10,0,0" Visibility="Collapsed">
+                <StackPanel>
+                  <TextBlock Text="其他镜像" Style="{StaticResource TinyText}"/>
+                  <TextBox x:Name="ImageSearchInput" Margin="0,7,0,0" TextChanged="ImageSearchInput_TextChanged"/>
+                  <ComboBox x:Name="OtherImageCombo" Margin="0,7,0,0" MaxDropDownHeight="320" SelectionChanged="OtherImageCombo_SelectionChanged"/>
+                  <TextBlock x:Name="OtherImageHint" Style="{StaticResource TinyText}" Margin="0,5,0,0"/>
+                </StackPanel>
+              </Border>
+              <Button x:Name="DownloadImageButton" Content="下载所选镜像" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left"
+                      Margin="0,11,0,0" IsEnabled="False" Click="DownloadImageButton_Click"/>
+              <ProgressBar x:Name="ImageDownloadProgress" Height="6" Margin="0,12,0,0" Minimum="0" Maximum="100" Value="0"/>
+              <TextBlock x:Name="ImageStatus" Text="先加载镜像列表，再选择要单独下载的分区。" Style="{StaticResource TinyText}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+
           <TextBlock x:Name="LinkState" Text="尚未提交；点击下载时会重新解析并验证官方链接。" Style="{StaticResource MutedText}" Margin="0,15,0,0"/>
           <Grid Margin="0,15,0,0">
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
